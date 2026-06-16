@@ -1,6 +1,33 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
+const http = require('http');
+
+const waitForServer = (url, timeoutMs = 10000) => {
+  return new Promise((resolve, reject) => {
+    const startTime = Date.now();
+
+    const poll = () => {
+      if (Date.now() - startTime > timeoutMs) {
+        reject(new Error(`Timeout waiting for server at ${url}`));
+        return;
+      }
+
+      const req = http.get(url, (res) => {
+        // Any response means the server is listening
+        res.resume(); // Consume response data to free up memory
+        resolve();
+      });
+
+      req.on('error', () => {
+        // Server not ready yet, wait and retry
+        setTimeout(poll, 250);
+      });
+    };
+
+    poll();
+  });
+};
 
 (async () => {
   // Start the server
@@ -8,10 +35,11 @@ const path = require('path');
     stdio: 'ignore'
   });
 
-  console.log('Server started on port 8080');
+  console.log('Server starting on port 8080...');
 
-  // Give the server a moment to start
-  await new Promise(resolve => setTimeout(resolve, 2000));
+  // Wait for the server to be ready before proceeding
+  await waitForServer('http://localhost:8080');
+  console.log('Server is ready');
 
   let browser;
   try {
